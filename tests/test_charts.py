@@ -25,3 +25,14 @@ def test_render_charts_handles_empty(tmp_path):
         "persona": {"skin_type": []},
     }, tmp_path)
     assert all(Path(p).exists() for p in paths.values())  # 不崩即可
+
+def test_render_charts_zero_sentiment_no_crash(tmp_path):
+    # 情绪全 0（features 为空时的真实场景）pie 不能崩
+    paths = render_charts({
+        "heat": {"trend": [], "top_words": []},
+        "sellpoints": {"freq": [], "category_distribution": []},
+        "preferences": {"sentiment": {"pos": 0.0, "neu": 0.0, "neg": 0.0}, "painpoints": []},
+        "pricing": {"bands": []},
+        "persona": {"skin_type": []},
+    }, tmp_path)
+    assert Path(paths["preferences"]).exists()

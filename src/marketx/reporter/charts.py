@@ -39,10 +39,13 @@ def _sellpoints(stats, out_dir):
 def _preferences(stats, out_dir):
     fig, ax = plt.subplots()
     s = stats.get("sentiment", {})
-    if s:
-        ax.pie([s.get(k, 0) for k in ("pos", "neu", "neg")],
-               labels=["正面", "中性", "负面"], autopct="%1.0f%%")
+    vals = [s.get(k, 0) for k in ("pos", "neu", "neg")]
+    if any(v > 0 for v in vals):  # 全 0 时 pie 会抛 ValueError，必须跳过
+        ax.pie(vals, labels=["正面", "中性", "负面"], autopct="%1.0f%%")
         ax.set_title("情绪占比")
+    else:
+        ax.set_title("情绪占比（无数据）")
+        ax.axis("off")
     return _save(fig, out_dir, "preferences")
 
 

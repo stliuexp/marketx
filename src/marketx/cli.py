@@ -31,17 +31,25 @@ class Orchestrator:
         refs = ad.search(keyword, limit)
         raw_notes = []
         for r in refs:
+            if not r.url:
+                continue  # 没有 url（含 xsec_token）就无法取详情
             try:
-                note = ad.get_note(r.note_id)
-                note.setdefault("id", r.note_id)
+                note = ad.get_note(r.url)
+                # 详情里 "comments" 是评论数（字符串）；先保留为 comments_count，再覆盖为评论列表
+                note["comments_count"] = note.get("comments")
+                note.setdefault("note_id", r.note_id)
                 note.setdefault("title", r.title)
-                note["comments"] = ad.get_comments(r.note_id, self.comments_top)
+                note.setdefault("url", r.url)
+                try:
+                    note["comments"] = ad.get_comments(r.url, self.comments_top)
+                except Exception:
+                    note["comments"] = []  # 评论 best-effort：取不到就空
                 raw_notes.append(note)
                 time.sleep(random.uniform(*self.cfg.collector.request_interval))
             except AuthError:
                 raise
             except Exception:
-                continue
+                continue  # 单篇失败跳过，不影响其余
         return raw_notes
 
 
@@ -74,11 +82,16 @@ def run_pipeline(keyword: str, limit: int, cache_dir: Path, config: Config,
         store = Store.new_run(cache_dir, keyword, "xiaohongshu")
         raw = orch._collect_raw(keyword, limit)
         store.save_raw(raw)
-        comments_by_id = {str(r.get("id")): r.get("comments", []) for r in raw}
-        notes = dedup(normalize(raw, comments_by_id, "xiaohongshu"))
+        notes = dedup(normalize(raw, {}, "xiaohongshu"))
         if since:
             notes = [n for n in notes if n.publish_time.strftime("%Y-%m") >= since]
         store.save_notes(notes)
+        if not notes:
+            raise RuntimeError(
+                "未采集到任何笔记。常见原因：bb-browser daemon 超时/不稳定、未登录小红书、或关键词无结果。\n"
+                "请先手动验证：bb-browser site xiaohongshu/search \"" + keyword + "\" --json\n"
+                "能返回 notes 后重试；也可加 --limit 调整数量。"
+            )
 
         client = LLMClient(config.llm)
         features = [extract_features(n, client, config.taxonomies) for n in notes]
@@ -121,6 +134,9 @@ def main(keyword: str,
     except AuthError as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1)
+    except RuntimeError as e:
+        console.print(f"[red]运行失败：[/red]{e}")
+        raise typer.Exit(2)
     console.print(f"[green]报告已生成：[/green]{p}")
 
 
