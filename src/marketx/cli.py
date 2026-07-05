@@ -20,9 +20,11 @@ console = Console()
 
 
 class Orchestrator:
-    def __init__(self, cfg: Config, adapter: XhsAdapter | None = None):
+    def __init__(self, cfg: Config, adapter: XhsAdapter | None = None,
+                 comments_top: int = 15):
         self.cfg = cfg
         self.adapter = adapter
+        self.comments_top = comments_top
 
     def _collect_raw(self, keyword, limit) -> list[dict]:
         ad = self.adapter or XhsAdapter()
@@ -33,7 +35,7 @@ class Orchestrator:
                 note = ad.get_note(r.note_id)
                 note.setdefault("id", r.note_id)
                 note.setdefault("title", r.title)
-                note["comments"] = ad.get_comments(r.note_id, 15)
+                note["comments"] = ad.get_comments(r.note_id, self.comments_top)
                 raw_notes.append(note)
                 time.sleep(random.uniform(*self.cfg.collector.request_interval))
             except AuthError:
@@ -59,7 +61,7 @@ def _evidence_index(notes):
 
 def run_pipeline(keyword: str, limit: int, cache_dir: Path, config: Config,
                  rebuild: str | None = None, since: str | None = None,
-                 model: str | None = None) -> str:
+                 model: str | None = None, comments_top: int = 15) -> str:
     if model:
         config = config.model_copy(update={"llm": config.llm.model_copy(update={"model": model})})
 
@@ -68,11 +70,11 @@ def run_pipeline(keyword: str, limit: int, cache_dir: Path, config: Config,
         notes = store.load_notes()
         features = store.load_features()
     else:
-        orch = Orchestrator(config)
+        orch = Orchestrator(config, comments_top=comments_top)
         store = Store.new_run(cache_dir, keyword, "xiaohongshu")
         raw = orch._collect_raw(keyword, limit)
         store.save_raw(raw)
-        comments_by_id = {r.get("id"): r.get("comments", []) for r in raw}
+        comments_by_id = {str(r.get("id")): r.get("comments", []) for r in raw}
         notes = dedup(normalize(raw, comments_by_id, "xiaohongshu"))
         if since:
             notes = [n for n in notes if n.publish_time.strftime("%Y-%m") >= since]
@@ -114,7 +116,8 @@ def main(keyword: str,
     """生成小红书市场情报报告。"""
     config = load_config(config_path) if Path(config_path).exists() else Config()
     try:
-        p = run_pipeline(keyword, limit, cache_dir, config, rebuild, since, model)
+        p = run_pipeline(keyword, limit, cache_dir, config, rebuild, since, model,
+                         comments_top)
     except AuthError as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1)

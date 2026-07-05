@@ -47,22 +47,28 @@ def extract_features(note: Note, client: LLMClient, tax: Taxonomies) -> Features
         for p in rule_prices
     ]
 
-    sellpoints = [
-        Sellpoint(**s) for s in data.get("sellpoints", [])
-        if isinstance(s, dict) and {"label", "category", "sentiment"} <= s.keys()
-    ]
-    pain_points = [
-        PainPoint(**p) for p in data.get("pain_points", [])
-        if isinstance(p, dict) and {"text", "category"} <= p.keys()
-    ]
-    sent = data.get("sentiment", {}) or {}
-    sentiment = Sentiment(overall=sent.get("overall", "neu"),
-                          per_aspect=sent.get("per_aspect", {}))
-    persona = Persona(**(data.get("persona", {}) or {}))
     cf = content_flags(note.content)  # 规则初判，作为 content_elements
     flags = ContentFlags(**cf)
-    evidence = [Evidence(**e) for e in data.get("evidence", [])
-                if isinstance(e, dict) and {"field", "quote", "note_id"} <= e.keys()]
+
+    try:
+        sellpoints = [
+            Sellpoint(**s) for s in data.get("sellpoints", [])
+            if isinstance(s, dict) and {"label", "category", "sentiment"} <= s.keys()
+        ]
+        pain_points = [
+            PainPoint(**p) for p in data.get("pain_points", [])
+            if isinstance(p, dict) and {"text", "category"} <= p.keys()
+        ]
+        sent = data.get("sentiment", {}) or {}
+        sentiment = Sentiment(overall=sent.get("overall", "neu"),
+                              per_aspect=sent.get("per_aspect", {}))
+        persona = Persona(**(data.get("persona", {}) or {}))
+        evidence = [Evidence(**e) for e in data.get("evidence", [])
+                    if isinstance(e, dict) and {"field", "quote", "note_id"} <= e.keys()]
+        demands = list(data.get("demands", []) or [])
+    except Exception:
+        sellpoints, pain_points, sentiment = [], [], Sentiment()
+        persona, evidence, demands = Persona(), [], []
 
     return Features(
         note_id=note.note_id,
@@ -70,7 +76,7 @@ def extract_features(note: Note, client: LLMClient, tax: Taxonomies) -> Features
         content_elements=flags,
         sentiment=sentiment,
         pain_points=pain_points,
-        demands=list(data.get("demands", []) or []),
+        demands=demands,
         price_mentions=price_mentions,
         persona=persona,
         evidence=evidence,

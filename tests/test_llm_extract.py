@@ -1,5 +1,5 @@
 from marketx.extractor.llm_extract import extract_features
-from marketx.schemas import Note
+from marketx.schemas import Note, PriceMention
 from marketx.config import Taxonomies
 
 class FakeClient:
@@ -39,3 +39,9 @@ def test_extract_resilient_to_partial_llm_output():
     f = extract_features(note("¥88"), c, Taxonomies())
     assert f.sellpoints == []
     assert f.price_mentions[0].amount == 88.0        # 规则兜底价格仍在
+
+def test_llm_cannot_inject_fabricated_price():
+    # 价格金额以规则为准：LLM 试图注入 999 必须被忽略
+    c = FakeClient({"price_contexts": [{"amount": 999}]})
+    f = extract_features(note("¥99"), c, Taxonomies())
+    assert f.price_mentions == [PriceMention(amount=99.0)]
