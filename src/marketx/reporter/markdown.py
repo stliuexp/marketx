@@ -17,9 +17,9 @@ def assemble_report(stats, narratives, chart_paths, meta, evidence_index) -> str
         lines.append(f"## {title}{flag}\n")
         lines.append(f"![{key}]({chart_paths.get(key,'')})\n")
         lines.append(narratives.get(key, "") + "\n")
-        lines.append("**证据来源：**\n")
-        for e in evidence_index:
-            lines.append(f"- [{e['n']}] {e['title']} · 互动 {e.get('likes','-')} · {e.get('url','')}")
-        lines.append("")
+    lines.append("## 附录：证据来源\n")
+    for e in evidence_index:
+        lines.append(f"- [{e['n']}] {e['title']} · 互动 {e.get('likes','-')} · {e.get('url','')}")
+    lines.append("")
     lines.append("---\n*非全量样本，聚合统计仅供参考决策。*")
     return "\n".join(lines)

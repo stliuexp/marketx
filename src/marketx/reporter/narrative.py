@@ -20,5 +20,9 @@ def _section(board: str, stats: dict, evidence_pool: dict, client: LLMClient, sy
 def generate_narratives(stats: dict, evidence_pool: dict, client: LLMClient) -> dict[str, str]:
     sections = ["heat", "sellpoints", "preferences", "pricing", "persona"]
     out = {b: _section(b, stats, evidence_pool, client, _SYSTEM) for b in sections}
-    out["summary"] = _section("summary", stats, evidence_pool, client, _SUMMARY_SYSTEM)
+    payload = {"board": "summary", "stats": stats, "evidence_pool": evidence_pool}
+    try:
+        out["summary"] = (client.extract_json(_SUMMARY_SYSTEM, json.dumps(payload, ensure_ascii=False)) or {}).get("text", "")
+    except Exception:
+        out["summary"] = "（综合结论生成失败，请查看各板块数据。）"
     return out

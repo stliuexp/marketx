@@ -1,3 +1,4 @@
+import json
 from marketx.reporter.narrative import generate_narratives
 from marketx.reporter.markdown import assemble_report
 
@@ -6,12 +7,28 @@ class FakeClient:
     def extract_json(self, s, u):
         return {"text": self.text}
 
+class RecordingClient:
+    def __init__(self): self.calls = []
+    def extract_json(self, s, u):
+        self.calls.append((s, u))
+        return {"text": "解读文字"}
+
 def test_generate_narratives_one_call_per_section():
     c = FakeClient("解读文字")
     stats = {"heat": {}, "sellpoints": {}, "preferences": {}, "pricing": {}, "persona": {}}
     out = generate_narratives(stats, {}, c)
     assert set(out.keys()) == {"heat", "sellpoints", "preferences", "pricing", "persona", "summary"}
     assert out["heat"] == "解读文字"
+
+def test_summary_receives_full_stats():
+    c = RecordingClient()
+    stats = {"heat": {}, "sellpoints": {}, "preferences": {}, "pricing": {}, "persona": {}}
+    generate_narratives(stats, {}, c)
+    summary_user = c.calls[-1][1]
+    payload = json.loads(summary_user)
+    assert "heat" in payload["stats"]
+    assert "pricing" in payload["stats"]
+    assert payload["board"] == "summary"
 
 def test_assemble_report_structure():
     md = assemble_report(
@@ -30,3 +47,4 @@ def test_assemble_report_structure():
     assert "charts/heat.png" in md
     assert "🔶" in md  # 低置信标记
     assert "证据来源" in md
+    assert md.count("http://x/1") == 1  # 证据列表只出现一次（附录），而非 5×
