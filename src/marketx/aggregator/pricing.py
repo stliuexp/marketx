@@ -11,7 +11,8 @@ def aggregate_pricing(features: list[Features], cfg: ReportConfig) -> dict:
     total = len(features) or 1
     coverage = used / total
     if not amounts:
-        return {"bands": [], "median": None, "coverage": coverage,
+        return {"bands": [], "median": None, "p25": None, "p75": None,
+                "context_distribution": [], "coverage": coverage,
                 "low_confidence": coverage < cfg.confidence_threshold}
     bands = []
     for lo, hi in _BANDS:

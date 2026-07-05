@@ -14,8 +14,7 @@ def _dist(features, attr):
                     c[v] += 1
             else:
                 c[val] += 1
-    total = len(features) or 1
-    return [{"value": v, "count": n} for v, n in c.most_common()], used / total
+    return [{"value": v, "count": n} for v, n in c.most_common()], used
 
 def aggregate_persona(features: list[Features], cfg: ReportConfig) -> dict:
     skin, _ = _dist(features, "skin_type")

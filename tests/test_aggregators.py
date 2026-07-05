@@ -58,3 +58,16 @@ def test_persona_distribution():
     pe = aggregate_persona(feats(), ReportConfig())
     skin = {x["value"]: x["count"] for x in pe["skin_type"]}
     assert skin["油痘肌"] == 1 and skin["干皮"] == 1
+
+def test_persona_coverage_with_identity_tags():
+    from marketx.schemas import Features, Persona
+    from marketx.aggregator.persona import aggregate_persona
+    from marketx.config import ReportConfig
+    feats = [
+        Features(note_id="1", persona=Persona(identity_tags=["学生"])),
+        Features(note_id="2", persona=Persona()),
+        Features(note_id="3", persona=Persona(identity_tags=["宝妈"])),
+    ]
+    pe = aggregate_persona(feats, ReportConfig(confidence_threshold=0.9))
+    assert pe["coverage"] == 2/3
+    assert pe["low_confidence"] is True
