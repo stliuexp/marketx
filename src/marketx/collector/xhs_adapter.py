@@ -1,18 +1,33 @@
 import subprocess
 import json
+import shutil
 from marketx.collector.base import NoteRef
 
 class AuthError(RuntimeError):
     pass
 
+_LOGIN_HINTS = ("not logged in", "login", "auth", "登录", "未登录")
+
 def default_runner(args: list[str]) -> dict:
+    # Windows: npm 全局 bin 是 bb-browser.CMD，subprocess 不会自动补 PATHEXT，
+    # 必须用 shutil.which 解析到真实可执行文件。
+    exe = shutil.which("bb-browser") or shutil.which("bb-browser.cmd")
+    if exe is None:
+        raise RuntimeError(
+            "未找到 bb-browser。请先运行：npm install -g bb-browser，"
+            "并执行 `bb-browser site update` 拉取小红书适配器。"
+        )
     proc = subprocess.run(
-        ["bb-browser", *args, "--json"],
+        [exe, *args, "--json"],
         capture_output=True, text=True, encoding="utf-8",
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"bb-browser failed: {proc.stderr}")
-    return json.loads(proc.stdout)
+    out = (proc.stdout or "").strip()
+    if out:
+        try:
+            return json.loads(out)
+        except json.JSONDecodeError:
+            pass
+    raise RuntimeError(f"bb-browser 执行失败 (exit {proc.returncode})：{proc.stderr or out}")
 
 class XhsAdapter:
     platform = "xiaohongshu"
@@ -21,9 +36,24 @@ class XhsAdapter:
         self._run = runner or default_runner
 
     def _check(self, data):
-        if isinstance(data, dict) and data.get("error") in ("login_required", "auth"):
-            raise AuthError("登录态失效，请在 Chrome 登录小红书后重试")
-        return data
+        # 兼容 bb-browser 的真实错误形态：
+        #   {"error": {"message": "Not logged in"}, "hint": "..."}
+        #   {"success": false, "error": "Site adapter ... not found"}
+        if not isinstance(data, dict):
+            return data
+        err = data.get("error")
+        failed = data.get("success") is False or bool(err)
+        if not failed:
+            return data
+        msg = err.get("message", "") if isinstance(err, dict) else (err or "")
+        low = str(msg).lower()
+        if any(k in low for k in _LOGIN_HINTS):
+            hint = data.get("hint", "")
+            raise AuthError(
+                "未登录小红书，请先在 Chrome 登录 https://www.xiaohongshu.com 后重试。"
+                + (f"（{hint}）" if hint else "")
+            )
+        raise RuntimeError(f"bb-browser 返回错误：{msg or err}")
 
     def search(self, keyword: str, limit: int) -> list[NoteRef]:
         data = self._check(self._run(["site", "xiaohongshu/search", keyword]))
