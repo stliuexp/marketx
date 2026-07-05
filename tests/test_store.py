@@ -6,7 +6,9 @@ from marketx.schemas import Note, Features
 def test_new_run_creates_dirs(tmp_path):
     s = Store.new_run(tmp_path, "早C晚A", "xiaohongshu")
     assert s.root.exists()
-    assert "早C晚A".encode("utf-8") in s.run_id.encode() or s.run_id
+    import re
+    assert "xiaohongshu" in s.run_id                      # platform slug present
+    assert re.search(r"\d{8}-\d{6}", s.run_id)            # timestamp prefix YYYYMMDD-HHMMSS
     assert s.charts_dir.exists()
 
 def test_save_and_load_notes(tmp_path):
